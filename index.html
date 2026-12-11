@@ -1,0 +1,768 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23111'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23ffd12b' stroke-width='3'/%3E%3C/svg%3E">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>三摄相机 · WebView 版</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%;background:#000;overflow:hidden;
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  color:#f6f6f6;user-select:none;-webkit-user-select:none}
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh;background:#000}
+
+/* ---------- 顶部 ---------- */
+#topbar{height:64px;flex:0 0 64px;background:#000;display:flex;align-items:center;
+  padding:0 16px;padding-top:env(safe-area-inset-top);box-sizing:content-box}
+.tb-group{display:flex;gap:10px}
+.tb-spacer{flex:1}
+.cbtn{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.16);
+  display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer;flex:0 0 40px}
+.cbtn:active{background:rgba(255,255,255,.28)}
+.cbtn svg{width:19px;height:19px;fill:none;stroke:#f6f6f6;stroke-width:1.9;
+  stroke-linecap:round;stroke-linejoin:round}
+.cbtn.accent svg{stroke:#ffd12b}
+.cbtn .slash{position:absolute;width:34px;height:2px;background:#000;transform:rotate(-45deg);
+  border-top:1px solid #f6f6f6;pointer-events:none}
+#topdot{width:7px;height:7px;border-radius:50%;background:#ff7a3d;position:absolute;
+  right:18px;top:calc(env(safe-area-inset-top) + 8px)}
+
+/* ---------- 取景 ---------- */
+#view{position:relative;flex:1 1 auto;min-height:0;background:#101318;overflow:hidden}
+#preview{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+  transform-origin:center center;transform:scale(var(--z,1));
+  transition:transform .12s ease-out}
+#preview.mirror{transform:scale(var(--z,1)) scaleX(-1)}
+#grid{position:absolute;inset:0;pointer-events:none;display:none}
+#grid.on{display:block}
+#grid i{position:absolute;background:rgba(255,255,255,.22)}
+#grid i.v{width:1px;height:100%;top:0}
+#grid i.h{height:1px;width:100%;left:0}
+#focus{position:absolute;width:124px;height:124px;left:50%;top:46%;margin:-62px 0 0 -62px;
+  pointer-events:none;transition:left .12s,top .12s}
+#focus b{position:absolute;width:22px;height:22px;border:3px solid rgba(255,255,255,.85)}
+#focus b.tl{left:0;top:0;border-right:0;border-bottom:0}
+#focus b.tr{right:0;top:0;border-left:0;border-bottom:0}
+#focus b.bl{left:0;bottom:0;border-right:0;border-top:0}
+#focus b.br{right:0;bottom:0;border-left:0;border-top:0}
+#focus.active b{border-color:#ffd12b}
+#hit{position:absolute;inset:0}
+
+#help{position:absolute;right:16px;top:44px;width:38px;height:38px;border-radius:50%;
+  border:2px solid #fff;display:flex;align-items:center;justify-content:center;
+  font-size:20px;font-weight:600;background:rgba(0,0,0,.25)}
+
+.vslider{position:absolute;top:50%;margin-top:-75px;width:30px;height:150px;border-radius:15px;
+  background:rgba(255,255,255,.16);touch-action:none}
+.vslider.left{left:14px}
+.vslider.right{right:14px}
+.vslider .bar{position:absolute;left:6px;right:6px;height:3px;background:#f6f6f6;border-radius:2px}
+.vslider.right .bar{background:#ffd12b}
+.vslider small{position:absolute;bottom:6px;left:0;right:0;text-align:center;
+  font-size:9px;color:rgba(246,246,246,.75)}
+
+#dock{position:absolute;right:14px;bottom:96px;display:flex;flex-direction:column;gap:10px;align-items:center}
+#dock .cbtn{width:40px;height:40px;flex-basis:40px}
+#dock .cbtn svg{width:20px;height:20px}
+#thumb-mini{width:40px;height:40px;border-radius:9px;overflow:hidden;background:rgba(255,255,255,.16)}
+#thumb-mini img{width:100%;height:100%;object-fit:cover;display:block}
+
+#zoomstrip{position:absolute;left:0;right:0;bottom:16px;display:flex;align-items:center;
+  justify-content:center;gap:4px;padding:0 14px}
+#zoomstrip .st{min-width:38px;height:38px;border-radius:50%;display:flex;align-items:center;
+  justify-content:center;font-size:13px;color:#f6f6f6;cursor:pointer}
+#zoomstrip .st.sel{background:#2a2a2a;color:#ffd12b;font-weight:700}
+#zoomstrip .dot{color:#9c9c9c;font-size:13px;padding:0 3px}
+#zoomstrip .gap{width:10px}
+#zoomstrip .gridbtn{margin-left:auto}
+#zoomstrip .live{color:#ffd12b;font-size:11px;margin-left:6px}
+
+#wm{position:absolute;left:14px;bottom:18px;font-size:10px;color:#f6f6f6;
+  text-shadow:0 1px 3px #000;display:none}
+#wm.on{display:block}
+#warn{position:absolute;left:0;right:0;bottom:62px;text-align:center;font-size:10px;color:#9c9c9c}
+
+/* 浮层 */
+.panel{position:absolute;background:#161616e8;border-radius:12px;padding:12px;
+  font-size:12px;z-index:20;max-height:70%;overflow:auto}
+.panel h4{margin:0 0 8px;font-size:12px;color:#ffd12b;font-weight:600}
+.panel .row{display:flex;align-items:center;justify-content:space-between;gap:18px;
+  padding:6px 0;cursor:pointer}
+.panel .row span:last-child{color:#ffd12b;font-size:11px}
+.panel .row.off span:last-child{color:#9c9c9c}
+.panel pre{white-space:pre-wrap;word-break:break-all;font-size:10px;line-height:1.5;
+  color:#9c9c9c;max-height:240px;overflow:auto;margin:8px 0}
+.panel button{background:#ffd12b;color:#000;border:0;border-radius:8px;
+  padding:7px 12px;font-size:11px;font-weight:600;margin-right:6px}
+#settings{right:14px;top:84px;width:210px}
+#probe{right:14px;top:84px;width:min(320px,86vw)}
+#pro{left:12px;right:12px;bottom:74px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0}
+.chip{flex:0 0 auto;border:1px solid transparent;background:#242424;color:#f6f6f6;
+  border-radius:12px;padding:4px 9px;font-size:10px;cursor:pointer}
+.chip.on{border-color:#ffd12b;color:#ffd12b;background:#ffd12b22}
+.chip.dis{opacity:.38;cursor:not-allowed}
+#pro .line{display:flex;align-items:center;gap:8px;margin:5px 0}
+#pro .line label{width:34px;flex:0 0 34px;color:#9c9c9c;font-size:11px}
+#pro input[type=range]{flex:1;accent-color:#ffd12b}
+
+#viewer{position:absolute;inset:0;background:#000;z-index:40;display:none;
+  align-items:center;justify-content:center;flex-direction:column;gap:12px;padding:16px}
+#viewer.on{display:flex}
+#viewer img,#viewer video{max-width:100%;max-height:76%;object-fit:contain}
+#viewer .bar{display:flex;gap:10px}
+#viewer .bar a,#viewer .bar button{background:#ffd12b;color:#000;text-decoration:none;
+  border:0;border-radius:8px;padding:9px 14px;font-size:12px;font-weight:600}
+
+/* ---------- 底部 ---------- */
+#bottom{flex:0 0 250px;background:#000;display:flex;flex-direction:column;
+  justify-content:space-evenly;align-items:center;padding-bottom:env(safe-area-inset-bottom)}
+#modes{width:100%;display:flex;justify-content:space-evenly;padding:0 4px}
+#modes span{font-size:12.5px;color:#f6f6f6;white-space:nowrap;cursor:pointer}
+#modes span.sel{color:#ffd12b;font-weight:700}
+#shutterrow{width:100%;display:flex;align-items:center;justify-content:space-evenly}
+#thumb{width:50px;height:50px;border-radius:50%;overflow:hidden;border:1px solid #9c9c9c;
+  background:#161616;display:flex;align-items:center;justify-content:center}
+#thumb img{width:100%;height:100%;object-fit:cover}
+#shutter{width:80px;height:80px;border-radius:50%;border:6px solid #f6f6f6;
+  box-shadow:inset 0 0 0 5px #000,0 0 0 2px #ffd12b;position:relative;cursor:pointer}
+#shutter::after{content:"";position:absolute;inset:11px;border-radius:50%;
+  border:4px solid #ffd12b}
+#shutter.rec{border-color:#f6f6f6}
+#shutter.rec::after{background:#e3463a;border:0;inset:26px;border-radius:3px}
+#flip{width:50px;height:50px}
+#hint{display:flex;flex-direction:column;align-items:center;gap:2px;color:#9c9c9c;
+  font-size:10px;padding:14px 40px;touch-action:none}
+#hint svg{width:16px;height:16px;stroke:#9c9c9c;fill:none;stroke-width:2.4}
+#notef{font-size:9px;color:#9c9c9c;text-align:center;padding:0 12px;display:none}
+
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:270px;z-index:60;
+  background:#161616f0;border-radius:20px;padding:10px 16px;font-size:12px;
+  max-width:84vw;text-align:center;display:none}
+#toast.on{display:block}
+
+#fatal{position:fixed;inset:0;background:#000;z-index:99;display:none;
+  flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:28px;text-align:center}
+#fatal.on{display:flex}
+#fatal h3{margin:0;color:#ffd12b;font-size:16px}
+#fatal p{margin:0;color:#9c9c9c;font-size:12px;line-height:1.7}
+#fatal button{background:#ffd12b;color:#000;border:0;border-radius:8px;padding:10px 18px;
+  font-size:12px;font-weight:600}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div id="topbar">
+    <div class="tb-group">
+      <div class="cbtn" id="btn-flash" title="闪光灯">
+        <svg viewBox="0 0 24 24"><path d="M13 2 4 13h6l-1 9 9-11h-6z"/></svg>
+        <i class="slash" id="flash-slash"></i>
+      </div>
+      <div class="cbtn" id="btn-wm" title="参数水印">
+        <svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="4"/><circle cx="16" cy="9" r="4"/><circle cx="12" cy="16" r="4"/></svg>
+        <i class="slash"></i>
+      </div>
+      <div class="cbtn" id="btn-ai" title="AI 场景">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="12" r="9"/><path d="m7 16 3-8 3 8M8 13.5h4M16.5 7v9"/></svg>
+      </div>
+      <div class="cbtn" id="btn-fx" title="风格">
+        <svg viewBox="0 0 24 24"><path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z"/></svg>
+        <i class="slash"></i>
+      </div>
+    </div>
+    <div class="tb-spacer"></div>
+    <div class="cbtn" id="btn-set" title="设置">
+      <svg viewBox="0 0 24 24" style="width:21px;height:21px"><path d="M12 2l8.7 5v10L12 22l-8.7-5V7z"/><circle cx="12" cy="12" r="3.2"/></svg>
+    </div>
+  </div>
+  <div id="topdot"></div>
+
+  <div id="view">
+    <video id="preview" autoplay muted playsinline></video>
+    <div id="grid"><i class="v" style="left:33.33%"></i><i class="v" style="left:66.66%"></i><i class="h" style="top:33.33%"></i><i class="h" style="top:66.66%"></i></div>
+    <div id="focus"><b class="tl"></b><b class="tr"></b><b class="bl"></b><b class="br"></b></div>
+    <div id="hit"></div>
+
+    <div id="help">?</div>
+
+    <div class="vslider left" id="zoom-slider"><div class="bar" style="top:50%"></div><small>ZOOM</small></div>
+    <div class="vslider right" id="ev-slider"><div class="bar" style="top:50%"></div><small>EV</small></div>
+
+    <div id="dock">
+      <div id="thumb-mini"></div>
+      <div class="cbtn" id="btn-star"><svg viewBox="0 0 24 24"><path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z"/></svg></div>
+      <div class="cbtn" id="btn-torch"><svg viewBox="0 0 24 24"><path d="M13 2 4 13h6l-1 9 9-11h-6z"/></svg><i class="slash"></i></div>
+    </div>
+
+    <div id="zoomstrip"></div>
+    <div id="wm"></div>
+    <div id="warn"></div>
+
+    <div class="panel" id="settings" style="display:none">
+      <h4>设置</h4>
+      <div class="row off" id="set-grid"><span>九宫格</span><span>关</span></div>
+      <div class="row off" id="set-wm"><span>参数水印</span><span>关</span></div>
+      <div class="row off" id="set-pro"><span>专业参数</span><span>关</span></div>
+      <div class="row" id="set-probe"><span>镜头探测报告</span><span>查看</span></div>
+      <div class="row" id="set-help"><span>使用说明</span><span>查看</span></div>
+    </div>
+
+    <div class="panel" id="probe" style="display:none">
+      <h4>镜头探测结果</h4>
+      <pre id="probe-text">尚未探测</pre>
+      <button id="probe-copy">复制报告</button>
+      <button id="probe-close">关闭</button>
+    </div>
+
+    <div class="panel" id="pro" style="display:none">
+      <h4>专业参数（浏览器能力）</h4>
+      <div class="line"><label>EV</label><input type="range" id="pro-ev" min="-12" max="12" step="1" value="0"><span id="pro-ev-v" style="color:#ffd12b;font-size:11px;width:28px">0</span></div>
+      <div class="line"><label>ISO</label><div class="chips"><span class="chip dis">AUTO</span><span class="chip dis">100</span><span class="chip dis">200</span><span class="chip dis">400</span><span class="chip dis">浏览器未开放</span></div></div>
+      <div class="line"><label>S</label><div class="chips"><span class="chip dis">1/1000</span><span class="chip dis">1/250</span><span class="chip dis">1/60</span><span class="chip dis">浏览器未开放</span></div></div>
+      <div class="line"><label>WB</label><div class="chips" id="wb-chips"></div></div>
+      <div style="font-size:10px;color:#9c9c9c;margin-top:6px">EV / WB 为软件画面补偿，会同步写入成片；ISO / 快门浏览器不开放。</div>
+    </div>
+
+    <div id="viewer">
+      <div id="viewer-body"></div>
+      <div class="bar"><a id="viewer-dl" href="#" download>下载到本地</a><button id="viewer-close">关闭</button></div>
+      <div style="font-size:10px;color:#9c9c9c">若下载无反应：长按上方图片/视频保存，或在打包器里开启「支持打开外部应用」</div>
+    </div>
+  </div>
+
+  <div id="bottom">
+    <div id="modes"></div>
+    <div id="shutterrow">
+      <div id="thumb"></div>
+      <div id="shutter"></div>
+      <div class="cbtn" id="flip" style="width:50px;height:50px;flex-basis:50px">
+        <svg viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M4 9a8 8 0 0 1 13.5-3.5L20 8M20 15a8 8 0 0 1-13.5 3.5L4 16"/><path d="M20 3v5h-5M4 21v-5h5"/></svg>
+      </div>
+    </div>
+    <div id="hint">
+      <svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg>
+      <span>滑动进入人文街拍相机</span>
+    </div>
+    <div id="notef"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<div id="fatal">
+  <h3>摄像头打不开</h3>
+  <p id="fatal-msg"></p>
+  <button id="fatal-retry">重新尝试</button>
+</div>
+
+<script>
+(function(){
+'use strict';
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const ACC = '#ffd12b';
+
+const S = {
+  stream:null, track:null, devices:[], deviceId:null, facing:'environment',
+  mode:'PHOTO', flash:'OFF', torch:false, selected:'1', zoom:1, ev:0,
+  wb:'auto', grid:false, wm:false, pro:false, recording:false,
+  recorder:null, chunks:[], lastPhoto:null, lastVideoUrl:null, lastVideoName:'',
+  noAudio:false, probeText:'尚未探测', lensMap:{}
+};
+
+const WB = [
+  ['自动','auto',''],
+  ['日光','daylight','brightness(1.04) saturate(1.06)'],
+  ['阴天','cloudy','brightness(0.96) sepia(0.10)'],
+  ['白炽','incandescent','sepia(0.22) hue-rotate(-12deg) brightness(1.02)'],
+  ['荧光','fluorescent','hue-rotate(10deg) saturate(0.92)']
+];
+
+/* ---------------------------------------------------------- 提示 */
+let toastTimer = null;
+function toast(msg, ms){
+  const t = $('#toast');
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>t.classList.remove('on'), ms || 2600);
+}
+function esc(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c=>({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c]));
+}
+function fatal(msg){
+  $('#fatal-msg').innerHTML = msg;
+  $('#fatal').classList.add('on');
+}
+function closePanels(){
+  ['#settings','#probe','#pro'].forEach(id=>$(id).style.display='none');
+}
+
+/* ---------------------------------------------------------- 能力探测 */
+function hasGUM(){
+  return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+}
+async function startCamera(preferDeviceId){
+  if(!hasGUM()){
+    fatal('当前页面不是 <b>https</b>，或这个打包器的 WebView 没有转发摄像头权限。<br><br>请确认：①链接以 https 开头；②打包器开启了硬件加速；③系统给这个 App 开了相机 / 麦克风权限。若壳本身没实现 onPermissionRequest，网页版拿不到摄像头，只能改用 Android Studio / GitHub Actions 出原生 APK。');
+    return false;
+  }
+  stopStream();
+  const base = { width:{ideal:1920}, height:{ideal:1440}, frameRate:{ideal:30} };
+  const video = preferDeviceId
+    ? Object.assign({deviceId:{exact:preferDeviceId}}, base)
+    : Object.assign({facingMode:{ideal:S.facing}}, base);
+
+  let stream = null;
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({video:video, audio:true});
+    S.noAudio = false;
+  }catch(e1){
+    try{
+      stream = await navigator.mediaDevices.getUserMedia({video:video, audio:false});
+      S.noAudio = true;
+      toast('未拿到麦克风，录像将无声');
+    }catch(e2){
+      fatal('getUserMedia 失败：' + esc(e2 && e2.name ? e2.name + ' / ' + e2.message : e2) +
+        '<br><br>常见原因：打包器 WebView 未转发权限、系统未给相机权限、或链接不是 https。');
+      return false;
+    }
+  }
+  S.stream = stream;
+  S.track = stream.getVideoTracks()[0];
+  S.deviceId = preferDeviceId || null;
+  const v = $('#preview');
+  v.srcObject = stream;
+  v.classList.toggle('mirror', S.facing === 'user');
+  try{ await v.play(); }catch(e){}
+  $('#fatal').classList.remove('on');
+  await probeDevices();
+  applyLook();
+  updateWm();
+  return true;
+}
+function stopStream(){
+  if(S.stream){ S.stream.getTracks().forEach(t=>t.stop()); S.stream=null; S.track=null; }
+}
+
+async function probeDevices(){
+  let ds = [];
+  try{ ds = await navigator.mediaDevices.enumerateDevices(); }catch(e){}
+  const vins = ds.filter(d=>d.kind === 'videoinput');
+  S.devices = vins;
+  const lines = [];
+  lines.push('UA: ' + navigator.userAgent);
+  lines.push('secureContext: ' + window.isSecureContext);
+  lines.push('videoinput 数量: ' + vins.length);
+  lines.push('');
+  vins.forEach((d,i)=>{
+    lines.push('#' + i + '  id=' + (d.deviceId || '(空)').slice(0,24));
+    lines.push('    label=' + (d.label || '(空，权限不足或浏览器不提供)'));
+    lines.push('    groupId=' + (d.groupId || '(空)').slice(0,20));
+  });
+  const caps = S.track && S.track.getCapabilities ? S.track.getCapabilities() : {};
+  lines.push('');
+  lines.push('当前轨道能力: zoom=' + JSON.stringify(caps.zoom || null) +
+    ' torch=' + (!!caps.torch) +
+    ' exposureCompensation=' + JSON.stringify(caps.exposureCompensation || null) +
+    ' focusMode=' + JSON.stringify(caps.focusMode || null));
+  lines.push('当前分辨率: ' + (S.track ? S.track.getSettings().width + 'x' + S.track.getSettings().height : '-'));
+  lines.push('');
+  if(vins.length <= 2){
+    lines.push('结论：浏览器只暴露前后两颗逻辑摄像头，超广 / 长焦未对网页开放。');
+    lines.push('0.6 / 3 档会尝试 zoom 约束，失败则走数字裁切变焦，不是物理镜头直出。');
+  }else{
+    lines.push('结论：发现 ' + vins.length + ' 个 videoinput，焦段条会按 label 猜测并绑定 deviceId。');
+  }
+  S.probeText = lines.join('\n');
+  $('#probe-text').textContent = S.probeText;
+  buildLensMap();
+  renderZoomStrip();
+}
+
+/* 按 label 猜测镜头：仅在浏览器真的给出多个 videoinput 时才有意义 */
+function buildLensMap(){
+  S.lensMap = {};
+  S.devices.forEach(d=>{
+    const l = (d.label || '').toLowerCase();
+    if(/ultra|wide|0\.5|0\.6|超广/.test(l)) S.lensMap['0.6'] = d.deviceId;
+    else if(/tele|zoom|long|长焦|telephoto/.test(l)) S.lensMap['3'] = d.deviceId;
+  });
+}
+
+/* ---------------------------------------------------------- 画面效果（软件 EV / WB，会写进成片） */
+function brightness(){ return Math.max(0.35, 1 + S.ev * 0.055); }
+function lookFilter(){
+  const wb = WB.find(x=>x[1] === S.wb);
+  const extra = (wb && wb[2]) ? ' ' + wb[2] : '';
+  return 'brightness(' + brightness().toFixed(3) + ')' + extra;
+}
+function applyLook(){
+  $('#preview').style.filter = lookFilter();
+  // CSS 只做 >=1 的中心放大；浏览器若真支持 <1× zoom，源帧已变广，不再额外缩
+  $('#preview').style.setProperty('--z', Math.max(1, S.zoom));
+  const lab = S.selected ? (S.selected === '1' ? '1×' : S.selected + '×') : (S.zoom.toFixed(1) + '×');
+  $('#wm').textContent = lab +
+    '  EV ' + S.ev + '  ' + (S.zoom > 1.01 ? '数字变焦 ' + S.zoom.toFixed(1) + '×' : '标准') +
+    '  ' + (S.noAudio ? '无声' : '有声');
+  $('#wm').classList.toggle('on', S.wm);
+}
+function updateWm(){ applyLook(); }
+
+/* ---------------------------------------------------------- 焦段条 */
+const STOPS = [
+  {label:'0.6', ratio:0.6}, {label:'1', ratio:1}, {label:'2', ratio:2},
+  {label:'3', ratio:3}, {label:'10', ratio:10}
+];
+function renderZoomStrip(){
+  const box = $('#zoomstrip');
+  box.innerHTML = '';
+  const leftPad = document.createElement('span');
+  leftPad.style.flex = '1';
+  box.appendChild(leftPad);
+  STOPS.forEach((s,i)=>{
+    if(i === 3 || i === 4){
+      const d = document.createElement('span'); d.className='dot'; d.textContent='·'; box.appendChild(d);
+    }
+    const el = document.createElement('div');
+    el.className = 'st' + (S.selected === s.label ? ' sel' : '');
+    el.textContent = s.label === '1' ? '1×' : s.label;
+    el.onclick = ()=>pickStop(s);
+    box.appendChild(el);
+    if(i < 2){ const g=document.createElement('span'); g.className='gap'; box.appendChild(g); }
+  });
+  const live = document.createElement('span');
+  live.className = 'live';
+  live.textContent = S.zoom > 1.01 && !S.selected ? S.zoom.toFixed(1) + '×' : '';
+  box.appendChild(live);
+
+  const rightPad = document.createElement('span');
+  rightPad.style.flex = '1';
+  rightPad.style.display = 'flex';
+  rightPad.style.justifyContent = 'flex-end';
+  const gridBtn = document.createElement('div');
+  gridBtn.className = 'cbtn';
+  gridBtn.style.marginLeft = '0';
+  gridBtn.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="8" cy="6" r="1.6"/><circle cx="16" cy="6" r="1.6"/><circle cx="8" cy="12" r="1.6"/><circle cx="16" cy="12" r="1.6"/><circle cx="8" cy="18" r="1.6"/><circle cx="16" cy="18" r="1.6"/></svg>';
+  gridBtn.onclick = ()=>setGrid(!S.grid);
+  rightPad.appendChild(gridBtn);
+  box.appendChild(rightPad);
+}
+async function pickStop(s){
+  S.selected = s.label;
+  S.zoom = s.ratio > 1 ? s.ratio : 1;
+  const did = S.lensMap[s.label];
+  if(did){
+    toast('尝试切换到 videoinput ' + did.slice(0,10) + '…');
+    const ok = await startCamera(did);
+    if(!ok) return;
+  }else{
+    const okZoom = await tryZoomConstraint(s.ratio);
+    if(!okZoom){
+      if(s.ratio < 1){
+        toast('浏览器不支持 <1× 变焦，0.6 档已回到 1×（无物理超广）');
+        S.zoom = 1;
+      }else{
+        toast('已应用 ' + s.ratio + '× 数字裁切变焦');
+      }
+    }
+  }
+  applyLook(); renderZoomStrip();
+}
+async function tryZoomConstraint(ratio){
+  const t = S.track;
+  if(!t || !t.applyConstraints) return false;
+  const caps = t.getCapabilities ? t.getCapabilities() : {};
+  if(!caps.zoom) return false;
+  try{
+    const z = Math.min(Math.max(ratio, caps.zoom.min || 1), caps.zoom.max || 1);
+    await t.applyConstraints({advanced:[{zoom:z}]});
+    S.zoom = z;
+    if(z > 1.01) toast('光学/融合变焦约束已生效 ' + z.toFixed(1) + '×');
+    return true;
+  }catch(e){ return false; }
+}
+
+/* ---------------------------------------------------------- 闪光灯 / 补光 */
+async function setTorch(on){
+  const t = S.track;
+  if(!t || !t.applyConstraints || !t.getCapabilities) return false;
+  const caps = t.getCapabilities();
+  if(!caps.torch) return false;
+  try{ await t.applyConstraints({advanced:[{torch:!!on}]}); S.torch = !!on; return true; }
+  catch(e){ return false; }
+}
+function syncTorchBtn(){
+  const b = $('#btn-torch');
+  b.classList.toggle('accent', S.torch);
+  const sl = b.querySelector('.slash'); if(sl) sl.style.display = S.torch ? 'none' : 'block';
+}
+
+/* ---------------------------------------------------------- 拍照 */
+function currentFilter(){ return lookFilter(); }
+function capture(){
+  const v = $('#preview');
+  if(!v.videoWidth){ toast('预览还没就绪，稍等一下'); return; }
+  const view = $('#view');
+  const cw = view.clientWidth || 1, ch = view.clientHeight || 1;
+  const targetRatio = cw / ch;
+  let sw = v.videoWidth, sh = v.videoHeight;
+  if(sw / sh > targetRatio) sw = sh * targetRatio; else sh = sw / targetRatio;
+  const z = Math.max(1, S.zoom);
+  sw /= z; sh /= z;
+  const sx = (v.videoWidth - sw) / 2, sy = (v.videoHeight - sh) / 2;
+
+  const outW = Math.min(1600, Math.round(sw)), outH = Math.round(outW / targetRatio);
+  const c = document.createElement('canvas');
+  c.width = outW; c.height = outH;
+  const ctx = c.getContext('2d');
+  try{ ctx.filter = currentFilter(); }catch(e){}
+  ctx.drawImage(v, sx, sy, sw, sh, 0, 0, outW, outH);
+  const url = c.toDataURL('image/jpeg', 0.94);
+  S.lastPhoto = url;
+  $('#thumb').innerHTML = '<img src="' + url + '">';
+  $('#thumb-mini').innerHTML = '<img src="' + url + '">';
+  showViewer('<img src="' + url + '">', 'VC_' + Date.now() + '.jpg', url);
+  toast('照片已生成 · 点「下载到本地」或长按保存');
+}
+function showViewer(inner, filename, href){
+  $('#viewer-body').innerHTML = inner;
+  const a = $('#viewer-dl');
+  a.href = href; a.download = filename;
+  $('#viewer').classList.add('on');
+}
+
+/* ---------------------------------------------------------- 录像 */
+async function startRec(){
+  if(typeof MediaRecorder === 'undefined'){ toast('此 WebView 不支持 MediaRecorder'); return; }
+  if(!S.stream){ toast('摄像头未就绪'); return; }
+  const mimes = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'];
+  const mime = mimes.find(m=>MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
+  try{
+    S.chunks = [];
+    S.recorder = new MediaRecorder(S.stream, mime ? {mimeType:mime} : undefined);
+    S.recorder.ondataavailable = e=>{ if(e.data && e.data.size) S.chunks.push(e.data); };
+    S.recorder.onstop = ()=>{
+      const blob = new Blob(S.chunks, {type: mime || 'video/webm'});
+      const url = URL.createObjectURL(blob);
+      S.lastVideoUrl = url;
+      S.lastVideoName = 'VC_' + Date.now() + '.webm';
+      showViewer('<video src="' + url + '" controls playsinline></video>', S.lastVideoName, url);
+      toast('录像已结束 · 可播放或下载');
+    };
+    S.recorder.start(1000);
+    S.recording = true;
+    $('#shutter').classList.add('rec');
+    toast('录像中 · 再次点击快门结束');
+  }catch(e){ toast('录像启动失败：' + e.name); }
+}
+function stopRec(){
+  if(S.recorder && S.recorder.state !== 'inactive'){ try{ S.recorder.stop(); }catch(e){} }
+  S.recording = false;
+  $('#shutter').classList.remove('rec');
+}
+
+/* ---------------------------------------------------------- 模式 / UI */
+const MODES = [
+  ['SNAP','抓拍'],['LANDSCAPE','风光'],['PORTRAIT','人像'],['PHOTO','拍照'],
+  ['VIDEO','录像'],['DOC','超清文档'],['MORE','更多']
+];
+function renderModes(){
+  const box = $('#modes'); box.innerHTML='';
+  MODES.forEach(([k,label])=>{
+    const s = document.createElement('span');
+    s.textContent = label;
+    if((S.mode === 'PRO' && k === 'MORE') || S.mode === k) s.className='sel';
+    s.onclick = ()=>setMode(k);
+    box.appendChild(s);
+  });
+}
+function setMode(k){
+  if(S.recording && S.mode === 'VIDEO' && k !== 'VIDEO'){ stopRec(); }
+  if(k === 'MORE'){
+    S.mode = 'PRO'; S.pro = true;
+    $('#pro').style.display='block'; $('#settings').style.display='none'; $('#probe').style.display='none';
+    renderWbChips();
+    toast('专业参数：EV / 白平衡为软件补偿；ISO / 快门浏览器未开放');
+  }else{
+    S.mode = k; S.pro = false; $('#pro').style.display='none';
+    if(['SNAP','LANDSCAPE','PORTRAIT','DOC'].includes(k)){
+      $('#notef').style.display='block';
+      $('#notef').textContent = labelOf(k) + '：浏览器通用管线，未接入厂商多帧 / 虚化 / 文档增强算法';
+      toast(labelOf(k) + ' 为界面占位模式');
+    }else{
+      $('#notef').style.display='none';
+    }
+  }
+  renderModes();
+}
+function labelOf(k){ const m = MODES.find(x=>x[0]===k); return m ? m[1] : k; }
+function setGrid(on){ S.grid=on; $('#grid').classList.toggle('on',on); syncSettings(); }
+function setWm(on){ S.wm=on; updateWm(); syncSettings(); }
+function syncSettings(){
+  const rows = [['#set-grid',S.grid],['#set-wm',S.wm],['#set-pro',S.pro]];
+  rows.forEach(([sel,on])=>{
+    const el=$(sel); el.classList.toggle('off',!on);
+    el.querySelector('span:last-child').textContent = on?'开':'关';
+  });
+}
+function renderWbChips(){
+  const box = $('#wb-chips'); box.innerHTML='';
+  WB.forEach(([label,key])=>{
+    const c=document.createElement('span');
+    c.className='chip'+(S.wb===key?' on':'');
+    c.textContent=label;
+    c.onclick=()=>{ S.wb=key; applyLook(); renderWbChips(); toast('白平衡：'+label+'（软件模拟）'); };
+    box.appendChild(c);
+  });
+}
+
+/* ---------------------------------------------------------- 竖滑块 */
+function bindSlider(sel, range, get, set){
+  const el = $(sel), bar = el.querySelector('.bar');
+  let dragging=false, startY=0, startVal=0;
+  function paint(){
+    const t = (get()-range[0])/(range[1]-range[0]);
+    bar.style.top = (8 + (1-t)*134) + 'px';
+  }
+  function upd(v){ set(Math.min(range[1],Math.max(range[0],v))); paint(); }
+  el.addEventListener('touchstart',e=>{ dragging=true; startY=e.touches[0].clientY; startVal=get(); e.preventDefault(); },{passive:false});
+  el.addEventListener('touchmove',e=>{
+    if(!dragging) return;
+    const dy = e.touches[0].clientY - startY;
+    upd(startVal - dy/150*(range[1]-range[0]));
+    e.preventDefault();
+  },{passive:false});
+  el.addEventListener('touchend',()=>{dragging=false;});
+  el.addEventListener('mousedown',e=>{dragging=true;startY=e.clientY;startVal=get();});
+  window.addEventListener('mousemove',e=>{ if(dragging) upd(startVal-(e.clientY-startY)/150*(range[1]-range[0])); });
+  window.addEventListener('mouseup',()=>{dragging=false;});
+  paint();
+}
+bindSlider('#ev-slider',[-12,12],()=>S.ev,v=>{
+  S.ev=Math.round(v); $('#pro-ev').value=S.ev; $('#pro-ev-v').textContent=S.ev;
+  applyLook();
+});
+bindSlider('#zoom-slider',[1,10],()=>S.zoom,v=>{
+  S.zoom=Math.round(v*10)/10; S.selected=null;
+  tryZoomConstraint(S.zoom);
+  applyLook(); renderZoomStrip();
+});
+
+/* ---------------------------------------------------------- 绑定 */
+$('#hit').addEventListener('click',e=>{
+  const r = $('#view').getBoundingClientRect();
+  const f = $('#focus');
+  f.style.left = (e.clientX-r.left)+'px'; f.style.top=(e.clientY-r.top)+'px';
+  f.classList.add('active');
+  setTimeout(()=>f.classList.remove('active'),900);
+});
+
+$('#btn-flash').onclick = ()=>{
+  const seq=['OFF','AUTO','ON','TORCH'];
+  S.flash = seq[(seq.indexOf(S.flash)+1)%4];
+  $('#flash-slash').style.display = S.flash==='OFF'?'block':'none';
+  $('#btn-flash').classList.toggle('accent', S.flash!=='OFF');
+  if(S.flash==='TORCH'){
+    setTorch(true).then(ok=>{ syncTorchBtn(); toast(ok?'常亮补光已开启':'浏览器未开放 torch，常亮为占位'); });
+  }else{
+    setTorch(false).then(syncTorchBtn);
+  }
+  toast('闪光灯：'+S.flash+'（网页仅能调用浏览器 torch 能力）');
+};
+function syncWmBtn(){
+  const sl = $('#btn-wm').querySelector('.slash');
+  if(sl) sl.style.display = S.wm ? 'none' : 'block';
+}
+$('#btn-wm').onclick = ()=>{ setWm(!S.wm); syncWmBtn(); };
+$('#btn-ai').onclick = ()=>toast('AI 场景为界面占位，未接入厂商影像算法');
+$('#btn-fx').onclick = ()=>toast('风格 / 滤镜为界面占位，未接入厂商色彩');
+$('#btn-star').onclick = ()=>setWm(!S.wm);
+$('#btn-torch').onclick = async ()=>{
+  const ok = await setTorch(!S.torch);
+  syncTorchBtn();
+  toast(ok ? (S.torch?'补光已开':'补光已关') : '浏览器未开放 torch，补光为占位');
+};
+$('#btn-set').onclick = ()=>{
+  const el=$('#settings');
+  const show = el.style.display==='none';
+  closePanels(); if(show){ el.style.display='block'; syncSettings(); }
+};
+$('#help').onclick = ()=>{
+  toast('顶部：闪光灯/水印/AI/风格；左右滑块：变焦与 EV；焦段条可点；右下三钮：最近照片/水印/补光；「更多」进专业参数',4200);
+};
+
+$('#set-grid').onclick = ()=>setGrid(!S.grid);
+$('#set-wm').onclick = ()=>setWm(!S.wm);
+$('#set-pro').onclick = ()=>{ S.pro=!S.pro; $('#pro').style.display=S.pro?'block':'none'; if(S.pro) renderWbChips(); syncSettings(); };
+$('#set-probe').onclick = ()=>{ closePanels(); $('#probe').style.display='block'; };
+$('#set-help').onclick = ()=>$('#help').click();
+$('#probe-copy').onclick = async ()=>{
+  try{
+    await navigator.clipboard.writeText(S.probeText);
+    toast('报告已复制，可贴回对话做二次适配');
+  }catch(e){
+    const ta=document.createElement('textarea'); ta.value=S.probeText;
+    document.body.appendChild(ta); ta.select();
+    try{ document.execCommand('copy'); toast('报告已复制'); }catch(_){ toast('复制失败，请长按文本'); }
+    ta.remove();
+  }
+};
+$('#probe-close').onclick = ()=>$('#probe').style.display='none';
+
+$('#pro-ev').oninput = e=>{ S.ev=parseInt(e.target.value,10); $('#pro-ev-v').textContent=S.ev; applyLook(); };
+
+$('#thumb').onclick = openLast;
+$('#thumb-mini').onclick = openLast;
+function openLast(){
+  if(S.lastPhoto){ showViewer('<img src="'+S.lastPhoto+'">','VC_photo.jpg',S.lastPhoto); }
+  else if(S.lastVideoUrl){ showViewer('<video src="'+S.lastVideoUrl+'" controls playsinline></video>',S.lastVideoName,S.lastVideoUrl); }
+  else toast('还没有拍过照片；网页版读不到系统相册');
+}
+$('#viewer-close').onclick = ()=>{
+  $('#viewer').classList.remove('on');
+  const v=$('#viewer-body video'); if(v){ try{v.pause();}catch(e){} }
+};
+$('#viewer-dl').onclick = ()=>toast('若下载无反应：长按图片/视频保存');
+
+$('#shutter').onclick = ()=>{
+  if(S.mode==='VIDEO'){ S.recording ? stopRec() : startRec(); }
+  else{
+    if((S.flash==='ON' || S.flash==='AUTO') && S.track && S.track.getCapabilities && S.track.getCapabilities().torch){
+      setTorch(true).then(()=>setTimeout(()=>{ capture(); setTorch(false).then(syncTorchBtn); },280));
+    }else capture();
+  }
+};
+$('#flip').onclick = async ()=>{
+  S.facing = S.facing==='user' ? 'environment' : 'user';
+  S.zoom=1; S.selected='1'; S.deviceId=null;
+  await startCamera(null);
+  applyLook(); renderZoomStrip();
+  toast('已切换到' + (S.facing==='user'?'前摄':'后摄'));
+};
+
+/* 上滑进人文街拍（占位） */
+let hy=0, hfired=false;
+$('#hint').addEventListener('touchstart',e=>{hy=e.touches[0].clientY;hfired=false;},{passive:true});
+$('#hint').addEventListener('touchmove',e=>{
+  if(!hfired && e.touches[0].clientY - hy < -28){
+    hfired=true; setMode('SNAP'); toast('已切到抓拍（人文街拍为界面占位）');
+  }
+},{passive:true});
+
+$('#fatal-retry').onclick = ()=>{ $('#fatal').classList.remove('on'); startCamera(S.deviceId); };
+
+/* ---------------------------------------------------------- 启动 */
+renderModes(); renderZoomStrip(); syncSettings(); renderWbChips(); syncTorchBtn(); setWm(S.wm); syncWmBtn();
+startCamera(null).then(ok=>{
+  if(ok) toast('摄像头已就绪 · 点「六边形」可看镜头探测报告',3200);
+});
+})();
+</script>
+</body>
+</html>
